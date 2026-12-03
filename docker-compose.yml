@@ -6,8 +6,8 @@
 #    - SAIC_USER / SAIC_PASSWORD  -> file .env o variabili dello stack (account MG iSMART
 #                                    SECONDARIO). Non scriverli mai in questo file.
 #    - PRISM_TOPIC / PRISM_PORT   -> devono combaciare con le impostazioni MQTT della Prism
-#    - TARGET_SOC                 -> limite di carica desiderato (capacita' e rendimento
-#                                    vengono letti dai dati dell'auto)
+#    Capacita', rendimento e limite di carica iniziale vengono letti dai dati dell'auto;
+#    il limite si cambia dalla pagina web.
 #
 #  PRESA DI CONTROLLO: se la Prism sta caricando senza limite (es. dopo un blackout) il
 #  limiter la ferma, legge il SoC e si riarma da solo (TAKEOVER=true). Lo Stop
@@ -78,7 +78,6 @@ services:
       MQTT_HOST: mosquitto
       PRISM_TOPIC: "home/prism/"
       PRISM_PORT: "1"
-      TARGET_SOC: "80"
       AUTO_ARM: "true"
       ACQUIRE_SEC: "300"
       REFRESH_SEC: "120"
@@ -132,7 +131,6 @@ configs:
           PRISM += "/"
       PORT_N = os.getenv("PRISM_PORT", "1")
       CAP = None  # kWh: letto da drivetrain/totalBatteryCapacity dell'auto
-      DEF_TARGET = int(os.getenv("TARGET_SOC", "80"))
       AUTO_ARM = os.getenv("AUTO_ARM", "true").lower() == "true"
       GW_OFF = os.getenv("GW_OFF", "true").lower() == "true"
       ACQUIRE_SEC = int(os.getenv("ACQUIRE_SEC", "300"))
@@ -233,15 +231,21 @@ configs:
 
       TFILE = "/deps/target"
 
-      def load_target():
+      CTFILE = "/deps/car_target"
+
+      def _read_int(path):
           try:
-              with open(TFILE) as f:
+              with open(path) as f:
                   v = int(f.read().strip())
               if 20 <= v <= 100:
                   return v
           except Exception:
               pass
-          return DEF_TARGET
+          return None
+
+      def load_target():
+          # scelta dell'utente (pagina web) > limite pubblicato dall'auto > 100 (nessun limite)
+          return _read_int(TFILE) or _read_int(CTFILE) or 100
 
       SFILE = "/deps/state.json"
       EFILE = "/deps/eff"
@@ -306,7 +310,7 @@ configs:
                stop_tries=0, cmd_ts=0, hold=False, free=False, off_ts=0, src="",
                base=load_target(), once=_once0, once_seen=False, once_idle=0, cur=None, off_boot=False,
                ses=_ses0, take_ts=0, blind=False, p_ts=time.time(), pstale=False,
-               eff=load_eff(), synced=False)
+               eff=load_eff(), synced=False, user_tgt=_read_int(TFILE) is not None)
 
       def _save_locked():
           try:
@@ -373,6 +377,23 @@ configs:
                       S["off_boot"] = True
                       S["off_ts"] = now
                       off_topic = S["prefix"] + "/refresh/mode/set"
+                  if t.endswith("/drivetrain/socTarget"):
+                      try:
+                          _ct = int(float(p))
+                      except ValueError:
+                          _ct = 0
+                      if 20 <= _ct <= 100:
+                          if _read_int(CTFILE) != _ct:
+                              try:
+                                  with open(CTFILE, "w") as f:
+                                      f.write(str(_ct))
+                              except Exception:
+                                  pass
+                          if not S["user_tgt"] and S["base"] != _ct:
+                              S["base"] = _ct
+                              if not S["armed"] and not S["once"]:
+                                  S["target"] = _ct
+                              log("Limite di carica dell'auto: %d%%" % _ct)
                   if t.endswith("/drivetrain/totalBatteryCapacity"):
                       try:
                           _cap = float(p)
@@ -548,6 +569,7 @@ configs:
               S["target"] = t
               if persist:
                   S["base"] = t
+                  S["user_tgt"] = True
                   S["once"] = False
                   _save_locked()
           if persist:
@@ -1160,11 +1182,11 @@ configs:
                   data = {}
               try:
                   if self.path == "/api/start":
-                      ok, msg = start(int(data.get("target", DEF_TARGET)))
+                      ok, msg = start(int(data.get("target", S["base"])))
                   elif self.path == "/api/stop":
                       ok, msg = stop()
                   elif self.path == "/api/target":
-                      t = set_target(int(data.get("target", DEF_TARGET)))
+                      t = set_target(int(data.get("target", S["base"])))
                       ok, msg = True, "Target " + str(t) + "%"
                   elif self.path == "/api/soc":
                       ok, msg = set_manual_soc(float(data.get("soc")))

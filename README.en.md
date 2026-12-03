@@ -41,6 +41,7 @@ Only the battery reading goes through the cloud, and only while the cable is plu
 ### 🛑 How the stop is decided
 
 - **Backup estimate** = starting level + kWh delivered by the Prism × efficiency ÷ capacity. It is recalibrated on every fresh cloud reading. Capacity and efficiency are **not settings**: capacity is read from `drivetrain/totalBatteryCapacity`; efficiency is the car's battery power (`drivetrain/power`) divided by the Prism power, measured on every reading while charging (moving average); both values are saved in `/deps/cap` and `/deps/eff` and reloaded after a restart. Until the car has published both, the backup estimate is disabled and only the cloud SoC is used.
+- **Charge limit** = the one you set from the web page (saved in `/deps/target`). If you never set one, it starts from the car's limit (`drivetrain/socTarget`, saved in `/deps/car_target`) and follows it when you change it on the car; if the car has never published anything, no limit (100%). The app always decides when to stop the charge.
 - It stops when the **cloud reading** (no older than 10 min) reaches the target. If the cloud doesn't answer or is stale, the **estimate** decides.
 - If the cloud lags but the estimate exceeds the target by `EST_MARGIN` (1 point), the estimate wins ("safety estimate").
 - **Maximum theoretical overshoot: about `EST_MARGIN` percentage points.** At 2.8 kW the estimate advances about 0.2 points every 2 minutes, which is the refresh interval near the target.
@@ -91,7 +92,7 @@ The compose reads the credentials with `${SAIC_USER}` and `${SAIC_PASSWORD}`: le
 
 ### ✏️ Editing or updating the stack
 
-**Stacks → your stack → Editor**: change the compose there (for example `TARGET_SOC` or `EST_MARGIN`) and expand **Environment variables** for the credentials. Then **Update the stack**; if you removed services, also tick **Prune services**. The limiter's state (session, target) lives in the `pydeps` volume.
+**Stacks → your stack → Editor**: change the compose there (for example `EST_MARGIN`) and expand **Environment variables** for the credentials. Then **Update the stack**; if you removed services, also tick **Prune services**. The limiter's state (session, target) lives in the `pydeps` volume.
 
 > ⚠️ **Watchtower:** `ev-limiter` and `mosquitto` carry the label `com.centurylinklabs.watchtower.enable: "false"`. Watchtower recreates containers through the API without the `configs: content:` files (`app.py`, `mosquitto.conf`): the limiter would restart-loop with `can't open file '/app/app.py'` and no limit would be applied. Keep the label; to update images use **Update the stack** with **Re-pull image**.
 
@@ -107,7 +108,6 @@ In the `ev-limiter` service of the stack (Portainer **Editor** tab, or [`docker-
 |---|---|---|
 | `PRISM_TOPIC` | `home/prism/` | MQTT base topic, same as in the Silla app |
 | `PRISM_PORT` | `1` | Wallbox socket (1 or 2) |
-| `TARGET_SOC` | `80` | Initial limit (then change it from the web page) |
 | `AUTO_ARM` | `true` | Arms itself when the cable is plugged in |
 | `ACQUIRE_SEC` | `300` | How long it waits for the battery level on plug-in; then it stays paused and retries more slowly |
 | `REFRESH_SEC` | `120` | Seconds between cloud requests within 3 points of the target |
