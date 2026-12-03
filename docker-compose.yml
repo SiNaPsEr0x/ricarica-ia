@@ -6,7 +6,8 @@
 #    - SAIC_USER / SAIC_PASSWORD  -> file .env o variabili dello stack (account MG iSMART
 #                                    SECONDARIO). Non scriverli mai in questo file.
 #    - PRISM_TOPIC / PRISM_PORT   -> devono combaciare con le impostazioni MQTT della Prism
-#    - BATTERY_KWH / TARGET_SOC   -> capacita' della tua batteria e limite desiderato
+#    - TARGET_SOC                 -> limite di carica desiderato (capacita' e rendimento
+#                                    vengono letti dai dati dell'auto)
 #
 #  PRESA DI CONTROLLO: se la Prism sta caricando senza limite (es. dopo un blackout) il
 #  limiter la ferma, legge il SoC e si riarma da solo (TAKEOVER=true). Lo Stop
@@ -77,14 +78,12 @@ services:
       MQTT_HOST: mosquitto
       PRISM_TOPIC: "home/prism/"
       PRISM_PORT: "1"
-      BATTERY_KWH: "51"
       TARGET_SOC: "80"
       AUTO_ARM: "true"
       ACQUIRE_SEC: "300"
       REFRESH_SEC: "120"
       REFRESH_FAR_SEC: "600"
       REFRESH_EARLY_SEC: "30,60,120,240"
-      CHARGE_EFFICIENCY: "0.92"
       EST_MARGIN: "1.0"
       SOC_STALE_SEC: "600"
       TAKEOVER: "true"
@@ -132,8 +131,7 @@ configs:
       if not PRISM.endswith("/"):
           PRISM += "/"
       PORT_N = os.getenv("PRISM_PORT", "1")
-      CAP = float(os.getenv("BATTERY_KWH", "51"))
-      EFF = float(os.getenv("CHARGE_EFFICIENCY", "0.92"))
+      CAP = None  # kWh: letto da drivetrain/totalBatteryCapacity dell'auto
       DEF_TARGET = int(os.getenv("TARGET_SOC", "80"))
       AUTO_ARM = os.getenv("AUTO_ARM", "true").lower() == "true"
       GW_OFF = os.getenv("GW_OFF", "true").lower() == "true"
@@ -247,7 +245,7 @@ configs:
 
       SFILE = "/deps/state.json"
       EFILE = "/deps/eff"
-      EFF_LEARN_PTS = float(os.getenv("EFF_LEARN_PTS", "3"))
+      CFILE = "/deps/cap"
 
       def load_eff():
           try:
@@ -257,7 +255,19 @@ configs:
                   return v
           except Exception:
               pass
-          return EFF
+          return None
+
+      def load_cap():
+          try:
+              with open(CFILE) as f:
+                  v = float(f.read().strip())
+              if 10.0 <= v <= 200.0:
+                  return v
+          except Exception:
+              pass
+          return None
+
+      CAP = load_cap()  # ultimo valore ricevuto dall'auto, ricaricato dopo un riavvio
 
       def load_state():
           try:
@@ -296,7 +306,7 @@ configs:
                stop_tries=0, cmd_ts=0, hold=False, free=False, off_ts=0, src="",
                base=load_target(), once=_once0, once_seen=False, once_idle=0, cur=None, off_boot=False,
                ses=_ses0, take_ts=0, blind=False, p_ts=time.time(), pstale=False,
-               eff=load_eff(), e_tot=0.0, anc_soc=None, anc_e=0.0, synced=False)
+               eff=load_eff(), synced=False)
 
       def _save_locked():
           try:
@@ -343,6 +353,7 @@ configs:
           log("MQTT connesso")
 
       def on_message(c, u, msg):
+          global CAP
           p = msg.payload.decode(errors="ignore").strip()
           t = msg.topic
           spawn = None
@@ -362,6 +373,37 @@ configs:
                       S["off_boot"] = True
                       S["off_ts"] = now
                       off_topic = S["prefix"] + "/refresh/mode/set"
+                  if t.endswith("/drivetrain/totalBatteryCapacity"):
+                      try:
+                          _cap = float(p)
+                          if 10.0 <= _cap <= 200.0 and _cap != CAP:
+                              CAP = _cap
+                              try:
+                                  with open(CFILE, "w") as f:
+                                      f.write(str(CAP))
+                              except Exception:
+                                  pass
+                      except ValueError:
+                          pass
+                  if t.endswith("/drivetrain/power") and not msg.retain:
+                      try:
+                          _pb = -float(p) * 1000.0
+                      except ValueError:
+                          _pb = 0.0
+                      _w = S["w"]
+                      if _pb > 0 and S["pstate"] == "charging" and _w is not None \
+                              and _w >= 500 and now - S["w_ts"] < 120:
+                          _r = _pb / _w
+                          if 0.7 <= _r <= 1.0:
+                              _old = S["eff"]
+                              S["eff"] = round(_r if _old is None else _old + 0.3 * (_r - _old), 3)
+                              try:
+                                  with open(EFILE, "w") as f:
+                                      f.write(str(S["eff"]))
+                              except Exception:
+                                  pass
+                          else:
+                              log("Efficienza misurata fuori scala (%.2f): ignorata" % _r)
                   if t.endswith("/drivetrain/soc") and not msg.retain:
                       try:
                           S["soc"] = float(p)
@@ -447,38 +489,15 @@ configs:
               set_mode(2)
 
       def estimate():
-          if S["start_soc"] is None:
+          if S["start_soc"] is None or CAP is None or S["eff"] is None:
               return None
           return S["start_soc"] + S["e_wh"] / 1000.0 * S["eff"] / CAP * 100.0
-
-      def learn_eff_locked():
-          soc, e = S["soc"], S["e_tot"]
-          if S["anc_soc"] is None:
-              S["anc_soc"], S["anc_e"] = soc, e
-              return
-          dsoc = soc - S["anc_soc"]
-          de = e - S["anc_e"]
-          if dsoc < EFF_LEARN_PTS or de <= 0:
-              return
-          meas = dsoc / 100.0 * CAP * 1000.0 / de
-          S["anc_soc"], S["anc_e"] = soc, e
-          if not 0.7 <= meas <= 1.0:
-              log("Efficienza misurata fuori scala (%.2f): ignorata" % meas)
-              return
-          old = S["eff"]
-          S["eff"] = round(old + 0.5 * (meas - old), 3)
-          try:
-              with open(EFILE, "w") as f:
-                  f.write(str(S["eff"]))
-          except Exception:
-              pass
-          log("Efficienza misurata %.2f (+%.1f punti con %.2f kWh dalla colonnina): uso %.3f (prima %.3f)" % (meas, dsoc, de / 1000.0, S["eff"], old))
 
       def eta_sec():
           if not S["armed"] or S["pstate"] != "charging" or S["target"] >= 100:
               return None
           w, cur = S["w"], S["cur"]
-          if w is None or w < 100 or cur is None:
+          if w is None or w < 100 or cur is None or CAP is None or S["eff"] is None:
               return None
           rem_wh = (S["target"] - cur) / 100.0 * CAP * 1000.0 / S["eff"]
           if rem_wh <= 0:
@@ -517,8 +536,7 @@ configs:
               S.update(armed=True, target=target, start_soc=soc, soc0=soc, e_wh=0.0,
                        armed_at=time.time(), cal_ts=time.time(), stop_tries=0,
                        hold=False, free=False, src="", cur=soc, blind=blind, est_saved=0,
-                       e_tot=0.0, anc_e=0.0, synced=False,
-                       anc_soc=None if (blind or S["soc_man"]) else soc)
+                       synced=False)
               _ses_locked("armed")
           start_charge()
           log("Avvio da %.0f%% verso %d%%" % (soc, target))
@@ -757,7 +775,6 @@ configs:
                           miss = 0
                       if S["pstate"] == "charging" and S["w"] is not None:
                           S["e_wh"] += S["w"] * dt / 3600.0
-                          S["e_tot"] += S["w"] * dt / 3600.0
                       fresh = S["soc_ts"] > S["armed_at"] and now - S["soc_ts"] < STALE_SEC
                       sync = fresh and S["soc0"] is not None and (S["blind"] or S["soc"] > S["soc0"] + 0.05)
                       if sync and S["soc_ts"] > S["cal_ts"]:
@@ -766,8 +783,6 @@ configs:
                           S["cal_ts"] = S["soc_ts"]
                           S["blind"] = False
                           S["synced"] = True
-                          if not S["soc_man"]:
-                              learn_eff_locked()
                           log(("Stima riallineata alla %% di partenza manuale: %.1f%%" if S["soc_man"] else "Stima riallineata al cloud: %.1f%%") % S["soc"])
                       est = estimate()
                       if sync:
