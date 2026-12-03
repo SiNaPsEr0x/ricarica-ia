@@ -40,7 +40,7 @@ Only the battery reading goes through the cloud, and only while the cable is plu
 
 ### 🛑 How the stop is decided
 
-- **Backup estimate** = starting level + kWh delivered by the Prism × efficiency ÷ capacity. It is recalibrated on every fresh cloud reading. Capacity and efficiency are **not settings**: capacity is read from `drivetrain/totalBatteryCapacity`; efficiency is the car's battery power (`drivetrain/power`) divided by the Prism power, measured on every reading while charging (moving average, saved in `/deps/eff`). Until the car has published both, the backup estimate is disabled and only the cloud SoC is used.
+- **Backup estimate** = starting level + kWh delivered by the Prism × efficiency ÷ capacity. It is recalibrated on every fresh cloud reading. Capacity and efficiency are **not settings**: capacity is read from `drivetrain/totalBatteryCapacity`; efficiency is the car's battery power (`drivetrain/power`) divided by the Prism power, measured on every reading while charging (moving average); both values are saved in `/deps/cap` and `/deps/eff` and reloaded after a restart. Until the car has published both, the backup estimate is disabled and only the cloud SoC is used.
 - It stops when the **cloud reading** (no older than 10 min) reaches the target. If the cloud doesn't answer or is stale, the **estimate** decides.
 - If the cloud lags but the estimate exceeds the target by `EST_MARGIN` (1 point), the estimate wins ("safety estimate").
 - **Maximum theoretical overshoot: about `EST_MARGIN` percentage points.** At 2.8 kW the estimate advances about 0.2 points every 2 minutes, which is the refresh interval near the target.

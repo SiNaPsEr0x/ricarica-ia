@@ -40,7 +40,7 @@ Solo la lettura della batteria passa dal cloud, e solo a cavo inserito. I comand
 
 ### 🛑 Come decide lo stop
 
-- **Stima di riserva** = livello di partenza + kWh erogati dalla Prism × rendimento ÷ capacità. Si ricalibra a ogni dato fresco del cloud. Capacità e rendimento **non sono impostazioni**: la capacità è letta da `drivetrain/totalBatteryCapacity`, il rendimento è la potenza in batteria dell'auto (`drivetrain/power`) divisa per la potenza della Prism, misurato a ogni lettura durante la carica (media mobile, salvato in `/deps/eff`). Finché l'auto non ha pubblicato entrambi i dati la stima di riserva è disattivata e si usa solo il SoC del cloud.
+- **Stima di riserva** = livello di partenza + kWh erogati dalla Prism × rendimento ÷ capacità. Si ricalibra a ogni dato fresco del cloud. Capacità e rendimento **non sono impostazioni**: la capacità è letta da `drivetrain/totalBatteryCapacity`, il rendimento è la potenza in batteria dell'auto (`drivetrain/power`) divisa per la potenza della Prism, misurato a ogni lettura durante la carica (media mobile); entrambi i valori sono salvati in `/deps/cap` e `/deps/eff` e ricaricati dopo un riavvio. Finché l'auto non ha pubblicato entrambi i dati la stima di riserva è disattivata e si usa solo il SoC del cloud.
 - Si ferma quando il **dato cloud** (non più vecchio di 10 min) raggiunge il target. Se il cloud non risponde o è vecchio, decide la **stima**.
 - Se il cloud è in ritardo ma la stima supera il target di `EST_MARGIN` (1 punto), vince la stima ("stima di sicurezza").
 - **Sforamento massimo teorico: circa `EST_MARGIN` punti %.** A 2,8 kW la stima avanza di circa 0,2 punti ogni 2 minuti, che è l'intervallo di aggiornamento vicino al target.

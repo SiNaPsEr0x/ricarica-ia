@@ -245,6 +245,7 @@ configs:
 
       SFILE = "/deps/state.json"
       EFILE = "/deps/eff"
+      CFILE = "/deps/cap"
 
       def load_eff():
           try:
@@ -255,6 +256,18 @@ configs:
           except Exception:
               pass
           return None
+
+      def load_cap():
+          try:
+              with open(CFILE) as f:
+                  v = float(f.read().strip())
+              if 10.0 <= v <= 200.0:
+                  return v
+          except Exception:
+              pass
+          return None
+
+      CAP = load_cap()  # ultimo valore ricevuto dall'auto, ricaricato dopo un riavvio
 
       def load_state():
           try:
@@ -363,8 +376,13 @@ configs:
                   if t.endswith("/drivetrain/totalBatteryCapacity"):
                       try:
                           _cap = float(p)
-                          if 10.0 <= _cap <= 200.0:
+                          if 10.0 <= _cap <= 200.0 and _cap != CAP:
                               CAP = _cap
+                              try:
+                                  with open(CFILE, "w") as f:
+                                      f.write(str(CAP))
+                              except Exception:
+                                  pass
                       except ValueError:
                           pass
                   if t.endswith("/drivetrain/power") and not msg.retain:
