@@ -107,7 +107,7 @@ In the `ev-limiter` service of the stack (Portainer **Editor** tab, or [`docker-
 |---|---|---|
 | `PRISM_TOPIC` | `home/prism/` | MQTT base topic, same as in the Silla app |
 | `PRISM_PORT` | `1` | Wallbox socket (1 or 2) |
-| `BATTERY_KWH` | `51` | Usable battery capacity |
+| `BATTERY_KWH` | `51` | Fallback battery capacity: if the car publishes `drivetrain/totalBatteryCapacity` that value is used instead |
 | `TARGET_SOC` | `80` | Initial limit (then change it from the web page) |
 | `AUTO_ARM` | `true` | Arms itself when the cable is plugged in |
 | `ACQUIRE_SEC` | `300` | How long it waits for the battery level on plug-in; then it stays paused and retries more slowly |

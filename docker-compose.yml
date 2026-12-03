@@ -343,6 +343,7 @@ configs:
           log("MQTT connesso")
 
       def on_message(c, u, msg):
+          global CAP
           p = msg.payload.decode(errors="ignore").strip()
           t = msg.topic
           spawn = None
@@ -362,6 +363,13 @@ configs:
                       S["off_boot"] = True
                       S["off_ts"] = now
                       off_topic = S["prefix"] + "/refresh/mode/set"
+                  if t.endswith("/drivetrain/totalBatteryCapacity"):
+                      try:
+                          _cap = float(p)
+                          if 10.0 <= _cap <= 200.0:
+                              CAP = _cap
+                      except ValueError:
+                          pass
                   if t.endswith("/drivetrain/soc") and not msg.retain:
                       try:
                           S["soc"] = float(p)

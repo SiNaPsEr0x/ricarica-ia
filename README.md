@@ -107,7 +107,7 @@ Nel servizio `ev-limiter` dello stack (scheda **Editor** di Portainer, oppure [`
 |---|---|---|
 | `PRISM_TOPIC` | `home/prism/` | Topic base MQTT, uguale a quello nell'app Silla |
 | `PRISM_PORT` | `1` | Presa della wallbox (1 o 2) |
-| `BATTERY_KWH` | `51` | Capacità utile della batteria |
+| `BATTERY_KWH` | `51` | Capacità batteria di riserva: se l'auto pubblica `drivetrain/totalBatteryCapacity` viene usato quel valore |
 | `TARGET_SOC` | `80` | Limite iniziale (poi si cambia dalla pagina web) |
 | `AUTO_ARM` | `true` | Si arma da sola al collegamento del cavo |
 | `ACQUIRE_SEC` | `300` | Quanto aspetta il livello batteria al collegamento; poi resta in pausa e riprova più lentamente |
