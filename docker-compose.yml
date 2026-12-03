@@ -243,6 +243,9 @@ configs:
               pass
           return None
 
+      def load_target_known():
+          return _read_int(TFILE) is not None or _read_int(CTFILE) is not None
+
       def load_target():
           # scelta dell'utente (pagina web) > limite pubblicato dall'auto > 100 (nessun limite)
           return _read_int(TFILE) or _read_int(CTFILE) or 100
@@ -310,7 +313,8 @@ configs:
                stop_tries=0, cmd_ts=0, hold=False, free=False, off_ts=0, src="",
                base=load_target(), once=_once0, once_seen=False, once_idle=0, cur=None, off_boot=False,
                ses=_ses0, take_ts=0, blind=False, p_ts=time.time(), pstale=False,
-               eff=load_eff(), synced=False, user_tgt=_read_int(TFILE) is not None)
+               eff=load_eff(), synced=False, user_tgt=_read_int(TFILE) is not None,
+               tgt_known=load_target_known())
 
       def _save_locked():
           try:
@@ -383,6 +387,7 @@ configs:
                       except ValueError:
                           _ct = 0
                       if 20 <= _ct <= 100:
+                          S["tgt_known"] = True
                           if _read_int(CTFILE) != _ct:
                               try:
                                   with open(CTFILE, "w") as f:
@@ -570,6 +575,7 @@ configs:
               if persist:
                   S["base"] = t
                   S["user_tgt"] = True
+                  S["tgt_known"] = True
                   S["once"] = False
                   _save_locked()
           if persist:
@@ -609,6 +615,14 @@ configs:
           return True, "100% solo questa volta"
 
       def auto_arm(plug_ts, why="Cavo collegato"):
+          # senza limite scelto né limite dell'auto già noto, attende il dato dell'auto
+          # (max 30 s) invece di trattarlo come 100% (nessun limite)
+          _end = time.time() + 30
+          while time.time() < _end:
+              with lock:
+                  if S["tgt_known"]:
+                      break
+              time.sleep(1)
           with lock:
               tgt = S["target"]
           if tgt >= 100:
