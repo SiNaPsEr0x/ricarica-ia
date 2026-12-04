@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="68" viewBox="0 0 300 68" role="img" aria-label="Offrimi un caffè con PayPal">
+  <title>Offrimi un caffè con PayPal</title>
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffd978"/>
+      <stop offset="1" stop-color="#ff9f43"/>
+    </linearGradient>
+    <linearGradient id="s" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="298" height="66" rx="33" fill="url(#g)"/>
+  <rect x="1" y="1" width="298" height="66" rx="33" fill="none" stroke="#ffe7ad" stroke-opacity=".7" stroke-width="2"/>
+  <circle cx="35" cy="34" r="22" fill="#3a1f05"/>
+  <g fill="none" stroke="#ffd978" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M24.5 31h17v7a8.5 8.5 0 0 1-8.5 8.5h0A8.5 8.5 0 0 1 24.5 38z"/>
+    <path d="M41.5 33h2.5a3.5 3.5 0 0 1 0 7h-3"/>
+    <path d="M29 26c-1.5-2 1.5-3 0-5M34 26c-1.5-2 1.5-3 0-5M39 26c-1.5-2 1.5-3 0-5" stroke-width="1.8"/>
+  </g>
+  <text x="70" y="32" font-family="-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="21" font-weight="800" fill="#2b1500">Offrimi un caffè</text>
+  <text x="70" y="51" font-family="-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="600" fill="#5a3410">contributo libero · via PayPal</text>
+</svg>

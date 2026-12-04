@@ -182,6 +182,30 @@ details code{font-family:ui-monospace,Menlo,monospace;font-size:.88em;color:var(
 footer{padding:34px 0 50px;color:var(--mu);font-size:.8rem;text-align:center;border-top:1px solid var(--line)}
 footer p{max-width:70ch;margin:6px auto}
 
+/* sostieni */
+.support{padding-top:0}
+.sbox{display:grid;grid-template-columns:auto 1fr;gap:clamp(24px,5vw,56px);align-items:center;border:1px solid rgba(255,200,87,.28);border-radius:34px;padding:clamp(28px,5vw,56px);background:radial-gradient(520px 240px at 0% 0%,rgba(255,200,87,.16),transparent 70%),var(--card)}
+.sbox .mono{color:var(--am)}
+.sbox h2{font-size:clamp(1.6rem,3.4vw,2.4rem);margin:.4rem 0 .8rem}
+.grad2{background:linear-gradient(100deg,#ffd978,#ff9f43);-webkit-background-clip:text;background-clip:text;color:transparent}
+.cupart{width:clamp(96px,14vw,150px);aspect-ratio:1;border-radius:32%;display:grid;place-items:center;background:#1a1204;border:1px solid rgba(255,200,87,.3);box-shadow:0 0 40px rgba(255,200,87,.18)}
+.cupart svg{width:62%;height:62%;overflow:visible}
+.cupart .st{animation:steam 3s ease-in-out infinite;transform-origin:center bottom}
+.cupart .st:nth-child(2){animation-delay:.5s}.cupart .st:nth-child(3){animation-delay:1s}
+@keyframes steam{0%,100%{opacity:.25;transform:translateY(2px)}50%{opacity:1;transform:translateY(-3px)}}
+.btn.coffee{background:linear-gradient(135deg,#ffd978,#ff9f43);color:#2b1500;box-shadow:0 0 26px rgba(255,159,67,.35);margin:6px 0 20px;padding:12px 24px 12px 14px;gap:12px}
+.btn.coffee:hover{transform:translateY(-2px);box-shadow:0 0 40px rgba(255,159,67,.6)}
+.btn.coffee:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.btn.coffee .ic{width:36px;height:36px;border-radius:50%;background:#3a1f05;display:grid;place-items:center;flex:none}
+.btn.coffee .ic svg{width:20px;height:20px}
+.btn.coffee b{display:block;font-size:1.05rem;line-height:1.15}
+.btn.coffee small{display:block;font-size:.76rem;font-weight:600;color:#5a3410}
+.notes{list-style:none;display:grid;gap:8px;color:var(--mu);font-size:.88rem;max-width:62ch}
+.notes li{padding-left:22px;position:relative}
+.notes li::before{content:"•";position:absolute;left:6px;color:var(--am)}
+.notes b{color:var(--tx);font-weight:650}
+@media(max-width:760px){.sbox{grid-template-columns:1fr;text-align:left}.cupart{width:92px}}
+
 /* reveal */
 .rv{opacity:0;transform:translateY(26px);transition:opacity .8s,transform .8s}
 .rv.in{opacity:1;transform:none}
@@ -356,8 +380,25 @@ footer p{max-width:70ch;margin:6px auto}
     <details><summary>Come la installo?</summary><p>Incolli lo stack Docker Compose (Portainer o terminale), imposti le tue credenziali MG e il broker MQTT sulla Prism. Tutti i passaggi sono nel README su GitHub.</p></details>
     <details><summary>I miei dati dove finiscono?</summary><p>La logica gira in casa tua. L'unica comunicazione esterna è la richiesta del livello batteria al servizio dell'auto, con il tuo account.</p></details>
     <details><summary>Funziona con altre auto o wallbox?</summary><p>Questa versione è pensata per auto MG con wallbox Silla Prism Solar. L'idea è adattabile ad altri modelli che espongono gli stessi tipi di dati (livello batteria e controllo carica via MQTT).</p></details>
+    <details><summary>Posso sostenere il progetto?</summary><p>Solo se vuoi, e senza alcun obbligo: il software è e resta gratuito. Trovi il pulsante <a href="#sostieni" style="color:var(--am)">qui sopra</a>. Il contributo è volontario e non dà diritto ad assistenza, priorità o funzioni extra.</p></details>
   </div>
 </div></section>
+
+<section class="support" id="sostieni"><div class="wrap"><div class="sbox rv">
+  <div class="cupart"><svg viewBox="0 0 64 64" fill="none" stroke="#ffd978" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 28h30v10a14 14 0 0 1-14 14h-2A14 14 0 0 1 12 38z"/><path d="M42 31h4a6 6 0 0 1 0 12h-5"/><path class="st" d="M20 21c-3-4 3-6 0-11"/><path class="st" d="M27 21c-3-4 3-6 0-11"/><path class="st" d="M34 21c-3-4 3-6 0-11"/></svg></div>
+  <div>
+    <span class="mono">Sostieni il progetto</span>
+    <h2>Ti è stato utile? <span class="grad2">Offrimi un caffè.</span></h2>
+    <p class="lead" style="margin-bottom:18px">Ricarica IA è gratuito e open source (MIT) e resterà tale. Se ti fa risparmiare tempo e vuoi dire grazie, puoi offrirmi un caffè con PayPal.</p>
+    <a class="btn coffee" href="https://paypal.me/sinapse" target="_blank" rel="noopener noreferrer" aria-label="Offrimi un caffè con PayPal (si apre in una nuova scheda)"><span class="ic"><svg viewBox="0 0 64 64" fill="none" stroke="#ffd978" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 28h30v10a14 14 0 0 1-14 14h-2A14 14 0 0 1 12 38z"/><path d="M42 31h4a6 6 0 0 1 0 12h-5"/></svg></span><span><b>Offrimi un caffè</b><small>contributo libero · via PayPal</small></span></a>
+    <ul class="notes">
+      <li>Il contributo è <b>completamente volontario</b>: non serve per usare il software.</li>
+      <li><b>Nessuna contropartita</b>: niente assistenza, priorità, funzioni extra o garanzie in cambio.</li>
+      <li><b>Non è una donazione a un ente</b> e non viene rilasciata ricevuta: non è detraibile né deducibile.</li>
+      <li>Software offerto <b>così com'è, a tuo rischio</b>, come da licenza MIT. Progetto indipendente, non affiliato a MG, SAIC, Silla o Raspberry Pi.</li>
+    </ul>
+  </div>
+</div></div></section>
 
 <section class="final"><div class="wrap"><div class="box rv">
   <span class="mono">Pronto?</span>
@@ -368,6 +409,7 @@ footer p{max-width:70ch;margin:6px auto}
 
 <footer><div class="wrap">
   <p><b>Ricarica IA</b> · progetto indipendente per la ricarica di auto elettriche</p>
+  <p>Il progetto è gratuito. Eventuali contributi sono volontari, senza contropartita e senza ricevuta.</p>
   <p>Le schermate mostrano dati di esempio. I nomi dei marchi citati (MG, SAIC, iSMART, Silla, Prism, Raspberry Pi) appartengono ai rispettivi proprietari; questo progetto non è affiliato né approvato da essi.</p>
 </div></footer>
 

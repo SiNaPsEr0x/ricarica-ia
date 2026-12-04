@@ -14,6 +14,8 @@ Plug in the cable and it checks the battery, then stops charging at the level yo
 ![MQTT](https://img.shields.io/badge/MQTT-Mosquitto-660066?logo=eclipsemosquitto&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-a78bfa)
 
+<a href="https://paypal.me/sinapse" target="_blank" rel="noopener noreferrer"><img src="docs/img/coffee.svg" alt="Buy me a coffee with PayPal" width="260"></a>
+
 **[🌐 Presentation](https://sinapser0x.github.io/ricarica-ia/)** *(Italian)*
 
 </div>
@@ -161,6 +163,22 @@ The Prism stays on the local network and points to the Raspberry's **LAN** IP. A
 - The `ev-limiter` service mounts the Docker socket (`docker.sock`) only to show the other containers' logs. Even read-only, it gives full Docker access to the host: if you don't need it, remove the `/var/run/docker.sock` line (the **GW** and **BRK** log tabs will stop working).
 - If the car doesn't answer, charging stays paused: press **Start** to begin from the last known SoC reading.
 - Tested only with MG4 Standard + Silla Prism Solar.
+
+## ☕ Support the project
+
+Ricarica IA is **free and open source (MIT)** and will stay that way. If it is useful to you and you want to say thanks, you can buy me a coffee:
+
+<div align="center">
+
+<a href="https://paypal.me/sinapse" target="_blank" rel="noopener noreferrer"><img src="docs/img/coffee.svg" alt="Buy me a coffee with PayPal" width="260"></a>
+
+</div>
+
+- The contribution is **entirely voluntary**: you do not need it to use the software.
+- **Nothing in return**: no support, priority, extra features or warranty.
+- **It is not a donation to a charity** and no receipt is issued: it cannot be deducted or claimed as a tax deduction.
+- Independent project, **not affiliated** with MG, SAIC, Silla or Raspberry Pi.
+- The software is provided **as is, at your own risk**, as stated in the license.
 
 ## 📄 License
 
