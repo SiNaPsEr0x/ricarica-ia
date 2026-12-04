@@ -40,29 +40,7 @@ Tested **only** with this combination:
 
 Only the battery reading goes through the cloud, and only while the cable is plugged in. Wallbox commands stay on your local network.
 
-### 🛑 How the stop is decided
-
-- **Backup estimate** = starting level + kWh delivered by the Prism × efficiency ÷ capacity. It is recalibrated on every fresh cloud reading. Capacity and efficiency are **not settings**: capacity is read from `drivetrain/totalBatteryCapacity`; efficiency is the car's battery power (`drivetrain/power`) divided by the Prism power, measured on every reading while charging (moving average); both values are saved in `/deps/cap` and `/deps/eff` and reloaded after a restart. Until the car has published both, the backup estimate is disabled and only the cloud SoC is used.
-- **Charge limit** = the one you set from the web page (saved in `/deps/target`). If you never set one, it starts from the car's limit (`drivetrain/socTarget`, saved in `/deps/car_target`) and follows it when you change it on the car; if the car has never published anything, no limit (100%). The app always decides when to stop the charge.
-- It stops when the **cloud reading** (no older than 10 min) reaches the target. If the cloud doesn't answer or is stale, the **estimate** decides.
-- If the cloud lags but the estimate exceeds the target by `EST_MARGIN` (1 point), the estimate wins ("safety estimate").
-- **Maximum theoretical overshoot: about `EST_MARGIN` percentage points.** At 2.8 kW the estimate advances about 0.2 points every 2 minutes, which is the refresh interval near the target.
-- The pause command is repeated until the Prism confirms "Pause". Safety timeout: 12 hours.
-- Cloud refreshes: every 2 min within 3 points of the target, every 10 min when further away; if the cloud doesn't answer the interval doubles (max 10 min).
-- The remaining charging time reported by the car (computed for 100%) is **not** used.
-
-### 🔁 Takeover (even after a power outage)
-
-Ricarica IA takes command of the Prism **even when it is already delivering power**:
-
-- If the Prism is charging and the limit is not armed (stack restart, blackout, charge started from the Silla app), it **pauses**, reads the level from the cloud and **re-arms** towards the target. If the level is already at the target, it stays paused.
-- The session (armed / at target / stop / free) and "100% just this once" are **saved to a file** (`/deps/state.json`, `pydeps` volume) and survive restarts. While charging it also saves the **level estimate** every 30 seconds: after a stack restart it resumes from there (labelled "Stima salvata") instead of losing the energy already delivered. Only if the session was armed; discarded on Stop, end of charge or cable unplugged.
-- Manual **Stop** is respected after a restart too: while the cable stays plugged in it won't take control again. Unplugging the cable starts fresh: the last known level (cloud, estimate or manual %) is also cleared, because the car will be used and its level is unknown.
-- If the Prism itself reboots and detects the cable again, the session is treated as new and the limit is applied.
-- Anti-loop: at least `TAKEOVER_COOLDOWN_SEC` seconds (120) between two takeovers.
-- Mosquitto saves its data every 30 seconds (`autosave_interval`, default is 30 minutes): after a blackout the restored data is recent.
-- If the cloud doesn't answer, charging stays paused until the level arrives. Pressing **Start** begins from the last known SoC reading (saved to file, survives restarts) and the % limit control resumes while charging.
-- To get the previous behaviour back (arm only when the cable is plugged in): `TAKEOVER=false`.
+It stops at the target when the **cloud reading** reaches it; if the cloud lags or doesn't answer, an **estimate** based on the kWh delivered by the Prism decides (maximum theoretical overshoot: about 1 percentage point). After a restart or blackout it takes control again even if the Prism is already charging, and the session is restored. A manual **Stop** stays valid while the cable is plugged in.
 
 <table>
   <tr>
@@ -104,28 +82,15 @@ The compose reads the credentials with `${SAIC_USER}` and `${SAIC_PASSWORD}`: le
 
 ## 🔧 Main settings
 
-In the `ev-limiter` service of the stack (Portainer **Editor** tab, or [`docker-compose.yml`](docker-compose.yml)):
+In the `ev-limiter` service (Portainer **Editor** tab, or [`docker-compose.yml`](docker-compose.yml)):
 
 | Variable | Default | What it does |
 |---|---|---|
 | `PRISM_TOPIC` | `home/prism/` | MQTT base topic, same as in the Silla app |
 | `PRISM_PORT` | `1` | Wallbox socket (1 or 2) |
 | `AUTO_ARM` | `true` | Arms itself when the cable is plugged in |
-| `ACQUIRE_SEC` | `300` | How long it waits for the battery level on plug-in; then it stays paused and retries more slowly |
-| `REFRESH_SEC` | `120` | Seconds between cloud requests within 3 points of the target |
-| `REFRESH_FAR_SEC` | `600` | Same, when the target is further away |
-| `REFRESH_EARLY_SEC` | `30,60,120,240` | Extra cloud requests right after start (seconds from start; the first request is already sent on plug-in), while the car just parked still has signal. They stop as soon as the first useful cloud reading arrives. Empty = disabled |
 | `EST_MARGIN` | `1.0` | Percentage points above the target after which the estimate stops charging anyway |
-| `SOC_STALE_SEC` | `600` | Older than this, the cloud reading is no longer considered fresh |
-| `GW_OFF` | `true` | Turns off the gateway's periodic polling: only Ricarica IA makes requests |
-| `TAKEOVER` | `true` | Takes command of the Prism even when it is already charging without a limit (needs `AUTO_ARM`) |
-| `TAKEOVER_COOLDOWN_SEC` | `120` | Minimum seconds between two takeovers |
-
-In the `saic-gateway` service:
-
-| Variable | Default | What it does |
-|---|---|---|
-| `MESSAGES_REQUEST_INTERVAL` | `900` | Seconds between message checks on the SAIC API (the gateway's own default is 60) |
+| `TAKEOVER` | `true` | Takes command even if the Prism is already charging |
 
 ## 📡 Setting up the Prism
 
@@ -150,12 +115,11 @@ The Prism stays on the local network and points to the Raspberry's **LAN** IP. A
 
 ## 🕹️ How to use it
 
-- The **all'80%** box (hours:min) shows the estimated time to the stop, computed from the Prism's power (`--:--` when not charging). The active button is highlighted.
-- **Avvia** (Start): reads the level and starts charging towards the target. While charging the button turns into **Avviato** (Started) and fills with an animated green sweep, so you can tell at a glance that it's charging.
-- **✎ % di partenza manuale** (starting % by hand, small link under the buttons): type the percentage shown on the dashboard or in the MG app when the car doesn't answer over the Internet, then **✔ Imposta** (Set). Charging starts from that value and stops at the target. A ✋ appears next to the value with a yellow notice; it turns off by itself as soon as the cloud sends a real reading (the estimate re-aligns, charging isn't interrupted). **↺ Reset** cancels the manual % immediately and goes back to fully automatic.
-- **100% solo questa volta** (100% just this once): free charge, then back to the usual target
-- **− / +**: change the target (20–100%)
-- **Log**: real-time journal
+- **Avvia** (Start) / **Stop**: start charging towards the target, or pause and disarm.
+- **− / +**: change the target (20–100%).
+- **✎ % di partenza manuale** (starting % by hand): if the car doesn't answer, enter the % shown on the dashboard; **↺ Reset** goes back to automatic.
+- **100% solo questa volta** (100% just this once): free charge, then back to the usual target.
+- **Log**: real-time journal.
 
 ## ⚠️ Warning
 
