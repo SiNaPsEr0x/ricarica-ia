@@ -14,6 +14,8 @@ Colleghi il cavo, lei controlla la batteria e ferma la ricarica al livello che s
 ![MQTT](https://img.shields.io/badge/MQTT-Mosquitto-660066?logo=eclipsemosquitto&logoColor=white)
 ![Licenza](https://img.shields.io/badge/Licenza-MIT-a78bfa)
 
+<a href="https://paypal.me/sinapse" target="_blank" rel="noopener noreferrer"><img src="docs/img/caffe.svg" alt="Offrimi un caffè con PayPal" width="260"></a>
+
 **[🌐 Presentazione](https://sinapser0x.github.io/ricarica-ia/)**
 
 </div>
@@ -162,6 +164,22 @@ La Prism resta in rete locale e punta all'IP **LAN** del Raspberry. Il telefono,
 - Il servizio `ev-limiter` monta il socket Docker (`docker.sock`) solo per mostrare i log degli altri container. Anche in sola lettura dà accesso completo a Docker sull'host: se non ti serve, togli la riga `/var/run/docker.sock` (i tab **GW** e **BRK** del log non funzioneranno).
 - Se l'auto non risponde, la ricarica resta in pausa: premi **Avvia** per partire dall'ultima lettura SoC nota.
 - Provato solo con MG4 Standard + Silla Prism Solar.
+
+## ☕ Sostieni il progetto
+
+Ricarica IA è **gratuito e open source (MIT)** e resterà tale. Se ti è utile e vuoi dire grazie, puoi offrirmi un caffè:
+
+<div align="center">
+
+<a href="https://paypal.me/sinapse" target="_blank" rel="noopener noreferrer"><img src="docs/img/caffe.svg" alt="Offrimi un caffè con PayPal" width="260"></a>
+
+</div>
+
+- Il contributo è **completamente volontario**: non serve per usare il software.
+- **Nessuna contropartita**: niente assistenza, priorità, funzioni extra o garanzie in cambio.
+- **Non è una donazione a un ente** e non viene rilasciata ricevuta: non è detraibile né deducibile.
+- Resta un progetto indipendente, **non affiliato** a MG, SAIC, Silla o Raspberry Pi.
+- Il software è offerto **così com'è, a tuo rischio**, come descritto nella licenza.
 
 ## 📄 Licenza
 
