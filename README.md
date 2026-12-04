@@ -40,29 +40,7 @@ Provato **solo** con questa combinazione:
 
 Solo la lettura della batteria passa dal cloud, e solo a cavo inserito. I comandi alla wallbox restano in rete locale.
 
-### 🛑 Come decide lo stop
-
-- **Stima di riserva** = livello di partenza + kWh erogati dalla Prism × rendimento ÷ capacità. Si ricalibra a ogni dato fresco del cloud. Capacità e rendimento **non sono impostazioni**: la capacità è letta da `drivetrain/totalBatteryCapacity`, il rendimento è la potenza in batteria dell'auto (`drivetrain/power`) divisa per la potenza della Prism, misurato a ogni lettura durante la carica (media mobile); entrambi i valori sono salvati in `/deps/cap` e `/deps/eff` e ricaricati dopo un riavvio. Finché l'auto non ha pubblicato entrambi i dati la stima di riserva è disattivata e si usa solo il SoC del cloud.
-- **Limite di carica** = quello che imposti dalla pagina web (salvato in `/deps/target`). Se non ne hai mai impostato uno, parte dal limite dell'auto (`drivetrain/socTarget`, salvato in `/deps/car_target`) e lo segue se lo cambi sull'auto; se l'auto non ha mai pubblicato niente, nessun limite (100%). A decidere quando fermare la carica resta sempre l'app.
-- Si ferma quando il **dato cloud** (non più vecchio di 10 min) raggiunge il target. Se il cloud non risponde o è vecchio, decide la **stima**.
-- Se il cloud è in ritardo ma la stima supera il target di `EST_MARGIN` (1 punto), vince la stima ("stima di sicurezza").
-- **Sforamento massimo teorico: circa `EST_MARGIN` punti %.** A 2,8 kW la stima avanza di circa 0,2 punti ogni 2 minuti, che è l'intervallo di aggiornamento vicino al target.
-- Il comando di pausa viene ripetuto finché la Prism non conferma "Pausa". Timeout di sicurezza: 12 ore.
-- Aggiornamenti dal cloud: ogni 2 min a meno di 3 punti dal target, ogni 10 min più lontano; se il cloud non risponde l'intervallo raddoppia (max 10 min).
-- Il tempo residuo mostrato dall'auto (riferito al 100%) **non** viene usato.
-
-### 🔁 Presa di controllo (anche dopo un blackout)
-
-Ricarica IA prende il comando della Prism **anche se sta già erogando corrente**:
-
-- Se la Prism sta caricando e il limite non è armato (riavvio dello stack, blackout, carica avviata dall'app Silla), mette in **pausa**, legge il livello dal cloud e **si riarma** verso il target. Se il livello è già a target, resta in pausa.
-- La sessione (armata / a target / stop / libera) e il "100% solo questa volta" sono **salvati su file** (`/deps/state.json`, volume `pydeps`) e sopravvivono al riavvio. Durante la carica salva anche la **stima del livello** ogni 30 secondi: dopo un riavvio dello stack riparte da lì (etichetta "Stima salvata") invece di perdere l'energia già erogata; solo se la sessione era armata, e scartata con Stop, fine carica o cavo scollegato.
-- Lo **Stop** manuale viene rispettato anche dopo un riavvio: finché il cavo resta collegato non riprende il controllo. Scollegando il cavo si riparte da zero: anche l'ultimo livello noto (cloud, stima o % manuale) viene azzerato, perché dopo lo scollegamento l'auto viene usata e il livello è sconosciuto.
-- Se la Prism stessa si riavvia e rileva di nuovo il cavo, la sessione è trattata come nuova e il limite viene applicato.
-- Anti-loop: tra due prese di controllo passano almeno `TAKEOVER_COOLDOWN_SEC` secondi (120).
-- Mosquitto salva i messaggi ogni 30 secondi (`autosave_interval`, il predefinito è 30 minuti): dopo un blackout i dati ripristinati sono recenti.
-- Se il cloud non risponde, la carica resta in pausa finché non arriva il livello. Premendo **Avvia** parte dall'ultima lettura SoC (salvata su file, anche dopo un riavvio) e durante la carica riprende il controllo della %.
-- Per tornare al comportamento precedente (arma solo al collegamento del cavo): `TAKEOVER=false`.
+Si ferma al target quando il **dato cloud** lo raggiunge; se il cloud è in ritardo o non risponde decide una **stima** basata sui kWh erogati dalla Prism (sforamento massimo teorico: circa 1 punto %). Dopo un riavvio o un blackout riprende il controllo anche se la Prism sta già caricando, e la sessione viene ripristinata. Lo **Stop** manuale resta valido finché il cavo è collegato.
 
 <table>
   <tr>
@@ -104,28 +82,15 @@ Il compose legge le credenziali con `${SAIC_USER}` e `${SAIC_PASSWORD}`: lascial
 
 ## 🔧 Impostazioni principali
 
-Nel servizio `ev-limiter` dello stack (scheda **Editor** di Portainer, oppure [`docker-compose.yml`](docker-compose.yml)):
+Nel servizio `ev-limiter` (scheda **Editor** di Portainer, oppure [`docker-compose.yml`](docker-compose.yml)):
 
 | Variabile | Predefinito | Cosa fa |
 |---|---|---|
 | `PRISM_TOPIC` | `home/prism/` | Topic base MQTT, uguale a quello nell'app Silla |
 | `PRISM_PORT` | `1` | Presa della wallbox (1 o 2) |
 | `AUTO_ARM` | `true` | Si arma da sola al collegamento del cavo |
-| `ACQUIRE_SEC` | `300` | Quanto aspetta il livello batteria al collegamento; poi resta in pausa e riprova più lentamente |
-| `REFRESH_SEC` | `120` | Secondi tra due richieste al cloud a meno di 3 punti dal target |
-| `REFRESH_FAR_SEC` | `600` | Come sopra, quando il target è più lontano |
-| `REFRESH_EARLY_SEC` | `30,60,120,240` | Richieste extra al cloud subito dopo l'avvio (secondi dall'avvio; la prima richiesta parte già al collegamento del cavo), quando l'auto appena entrata in box ha ancora segnale. Si fermano appena arriva il primo dato cloud utile. Vuoto = disattivate |
 | `EST_MARGIN` | `1.0` | Punti % oltre il target dopo cui la stima ferma comunque la carica |
-| `SOC_STALE_SEC` | `600` | Oltre questa età il dato del cloud non è più considerato fresco |
-| `GW_OFF` | `true` | Spegne il polling periodico del gateway: le richieste le fa solo Ricarica IA |
-| `TAKEOVER` | `true` | Prende il comando della Prism anche se sta già caricando senza limite (richiede `AUTO_ARM`) |
-| `TAKEOVER_COOLDOWN_SEC` | `120` | Secondi minimi tra due prese di controllo |
-
-Nel servizio `saic-gateway`:
-
-| Variabile | Predefinito | Cosa fa |
-|---|---|---|
-| `MESSAGES_REQUEST_INTERVAL` | `900` | Secondi tra due controlli dei messaggi sull'API SAIC (il gateway di default usa 60) |
+| `TAKEOVER` | `true` | Prende il comando anche se la Prism sta già caricando |
 
 ## 📡 Impostare la Prism
 
@@ -150,13 +115,11 @@ La Prism resta in rete locale e punta all'IP **LAN** del Raspberry. Il telefono,
 
 ## 🕹️ Come si usa
 
-- Il riquadro **all'80%** (ore:min) mostra il tempo stimato allo stop, calcolato dalla potenza della Prism (`--:--` se non sta caricando). Il pulsante attivo è evidenziato.
-- **Avvia**: legge il livello e avvia la carica verso il target. Mentre carica il pulsante diventa **Avviato** e si riempie di verde con un'animazione, così si capisce a colpo d'occhio che sta caricando.
-- **Stop**: pausa e disarma
-- **✎ % di partenza manuale** (link piccolo sotto i pulsanti): scrivi la percentuale che vedi sul cruscotto o nell'app MG quando l'auto non risponde via Internet, poi **✔ Imposta**. La carica parte da quel valore e si ferma al target. Compare ✋ accanto al valore con l'avviso giallo; si disattiva da sola appena il cloud invia una lettura vera (la stima si riallinea, la carica non si interrompe). **↺ Reset** annulla subito la % manuale e torna tutto in automatico.
-- **100% solo questa volta**: carica libera, poi torna al target abituale
-- **− / +**: cambia il target (20–100%)
-- **Log**: diario in tempo reale
+- **Avvia** / **Stop**: avvia la carica verso il target, oppure mette in pausa e disarma.
+- **− / +**: cambia il target (20–100%).
+- **✎ % di partenza manuale**: se l'auto non risponde, inserisci la % che vedi sul cruscotto; **↺ Reset** torna all'automatico.
+- **100% solo questa volta**: carica libera, poi torna al target abituale.
+- **Log**: diario in tempo reale.
 
 ## ⚠️ Attenzione
 
