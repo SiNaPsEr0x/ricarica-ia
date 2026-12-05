@@ -146,6 +146,15 @@ configs:
       MAX_HOURS = 12
       DOCK = "/var/run/docker.sock"
       ANSI = re.compile(r"\x1b\[[0-9;]*m")
+      # dati riservati mascherati nel log mostrato e copiato: VIN, email, coordinate
+      VIN_RE = re.compile(r"\b[A-HJ-NPR-Z0-9]{17}\b")
+      MAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+      COORD_RE = re.compile(r"(?i)(\"?(?:lat|lon|lng|latitude|longitude)\"?\s*[:=]\s*)-?\d+(?:\.\d+)?")
+
+      def mask(s):
+          s = MAIL_RE.sub("[email]", s)
+          s = VIN_RE.sub("[VIN]", s)
+          return COORD_RE.sub(lambda m: m.group(1) + "[***]", s)
       APP_NAME = "Ricarica IA"
 
       FAV = ("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'>"
@@ -959,7 +968,7 @@ configs:
               if d != last and (last is not None or d != day):
                   out.append(time.strftime("%H:%M:%S ", time.localtime(t)) + "----" + " ---- " + d + " ----")
               last = d
-              out.append(time.strftime("%H:%M:%S ", time.localtime(t)) + tag.ljust(4) + " " + m[:300])
+              out.append(time.strftime("%H:%M:%S ", time.localtime(t)) + tag.ljust(4) + " " + mask(m)[:300])
           LC["v"] = out
           LC["t"] = time.time()
           return out
