@@ -312,7 +312,7 @@ configs:
                start_soc=None, soc0=None, cal_ts=0, e_wh=0.0, armed_at=0,
                stop_tries=0, cmd_ts=0, hold=False, free=False, off_ts=0, src="",
                base=load_target(), once=_once0, once_seen=False, once_idle=0, cur=None, off_boot=False,
-               ses=_ses0, take_ts=0, blind=False, p_ts=time.time(), pstale=False,
+               ses=_ses0, take_ts=0, blind=False, p_ts=time.time(), pstale=False, pwarn=False,
                eff=load_eff(), synced=False, user_tgt=_read_int(TFILE) is not None,
                tgt_known=load_target_known())
 
@@ -374,7 +374,9 @@ configs:
                   S["p_ts"] = now
                   if S["pstale"]:
                       S["pstale"] = False
-                      LOG.append((time.time(), "Prism di nuovo online"))
+                      if S["pwarn"]:
+                          S["pwarn"] = False
+                          LOG.append((time.time(), "Prism di nuovo online"))
               if t.startswith("saic/") and "/drivetrain/" in t:
                   S["prefix"] = t.split("/drivetrain/")[0]
                   if GW_OFF and not S["off_boot"]:
@@ -753,9 +755,13 @@ configs:
           miss = 0
           while True:
               with lock:
-                  if time.time() - S["p_ts"] > PRISM_STALE_SEC and not S["pstale"]:
+                  if time.time() - S["p_ts"] > PRISM_STALE_SEC:
                       S["pstale"] = True
-                      LOG.append((time.time(), "ATTENZIONE: Prism non pubblica da oltre %d s (offline?), stato e comandi non affidabili" % PRISM_STALE_SEC))
+                      # avviso nel log solo se la Prism serve (armato, in pausa, in acquisizione o in stop):
+                      # a cavo scollegato è normale che sia spenta
+                      if not S["pwarn"] and (S["armed"] or S["hold"] or S["acquiring"] or S["stop_tries"] > 0):
+                          S["pwarn"] = True
+                          LOG.append((time.time(), "ATTENZIONE: Prism non pubblica da oltre %d s (offline?), stato e comandi non affidabili" % PRISM_STALE_SEC))
                   quiet = S["pstate"] in (None, "idle") and not S["armed"] and not S["hold"] \
                       and not S["acquiring"] and S["stop_tries"] == 0
               if quiet:
