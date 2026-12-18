@@ -44,6 +44,8 @@ services:
       - mosq_data:/mosquitto/data
 
   saic-gateway:
+    # Solo release STABILI: `latest` segue le stabili di upstream e Watchtower le aggiorna da solo.
+    # Non fissare mai una rc: gli aggiornamenti automatici si fermerebbero.
     image: saicismartapi/saic-python-mqtt-gateway:latest
     restart: unless-stopped
     logging: *logging
@@ -120,7 +122,7 @@ configs:
       log_type warning
   limiter_py:
     content: |
-      import calendar, http.client, json, os, re, socket, struct, threading, time, zlib
+      import calendar, http.client, json, math, os, re, socket, struct, threading, time, zlib
       from collections import deque
       from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
       import paho.mqtt.client as mqtt
@@ -148,7 +150,7 @@ configs:
       ANSI = re.compile(r"\x1b\[[0-9;]*m")
       # dati riservati mascherati nel log mostrato e copiato: VIN, email, coordinate
       VIN_RE = re.compile(r"\b[A-HJ-NPR-Z0-9]{17}\b")
-      MAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+      MAIL_RE = re.compile(r"(?<![\w.+-])[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63})+")
       COORD_RE = re.compile(r"(?i)(\"?(?:lat|lon|lng|latitude|longitude)\"?\s*[:=]\s*)-?\d+(?:\.\d+)?")
 
       def mask(s):
@@ -317,7 +319,7 @@ configs:
       LOG = deque(maxlen=120)
       MQ = deque(maxlen=150)
       S = dict(soc=_soc0, soc_ts=_soc_ts0, soc_man=_soc_man0, soc_est=_soc_est0, est_soc=None, est_ts=0, est_saved=0, prefix=None, pstate=None, pmode=None,
-               w=None, w_ts=0, armed=False, acquiring=False, target=100 if _once0 else load_target(),
+               w=None, w_est=None, w_ts=0, armed=False, acquiring=False, target=100 if _once0 else load_target(),
                start_soc=None, soc0=None, cal_ts=0, e_wh=0.0, armed_at=0,
                stop_tries=0, cmd_ts=0, hold=False, free=False, off_ts=0, src="",
                base=load_target(), once=_once0, once_seen=False, once_idle=0, cur=None, off_boot=False,
@@ -371,7 +373,7 @@ configs:
 
       def on_message(c, u, msg):
           global CAP
-          p = msg.payload.decode(errors="ignore").strip()
+          p = msg.payload[:1024].decode(errors="ignore").strip()
           t = msg.topic
           spawn = None
           off_topic = None
@@ -395,7 +397,7 @@ configs:
                   if t.endswith("/drivetrain/socTarget"):
                       try:
                           _ct = int(float(p))
-                      except ValueError:
+                      except (ValueError, OverflowError):
                           _ct = 0
                       if 20 <= _ct <= 100:
                           S["tgt_known"] = True
@@ -443,7 +445,10 @@ configs:
                               log("Efficienza misurata fuori scala (%.2f): ignorata" % _r)
                   if t.endswith("/drivetrain/soc") and not msg.retain:
                       try:
-                          S["soc"] = float(p)
+                          _soc = float(p)
+                          if not (0.0 <= _soc <= 100.0):
+                              raise ValueError
+                          S["soc"] = _soc
                           S["soc_ts"] = now
                           S["soc_man"] = False
                           S["soc_est"] = False
@@ -498,8 +503,12 @@ configs:
                   MQ.append((time.time(), "prism/mode = " + str(S["pmode"]) + " (" + p + ")"))
               elif t == T("w"):
                   try:
-                      S["w"] = float(p)
-                      S["w_ts"] = now
+                      _w = float(p)
+                      if math.isfinite(_w) and 0.0 <= _w <= 50000.0:
+                          S["w"] = _w
+                          S["w_ts"] = now
+                          if _w >= 100.0:
+                              S["w_est"] = _w
                   except ValueError:
                       pass
           if off_topic:
@@ -528,13 +537,15 @@ configs:
       def estimate():
           if S["start_soc"] is None or CAP is None or S["eff"] is None:
               return None
+          if not (math.isfinite(S["start_soc"]) and math.isfinite(S["e_wh"])):
+              return None
           return S["start_soc"] + S["e_wh"] / 1000.0 * S["eff"] / CAP * 100.0
 
       def eta_sec():
           if not S["armed"] or S["pstate"] != "charging" or S["target"] >= 100:
               return None
           w, cur = S["w"], S["cur"]
-          if w is None or w < 100 or cur is None or CAP is None or S["eff"] is None:
+          if w is None or not math.isfinite(w) or w < 100 or cur is None or CAP is None or S["eff"] is None or not math.isfinite(cur):
               return None
           rem_wh = (S["target"] - cur) / 100.0 * CAP * 1000.0 / S["eff"]
           if rem_wh <= 0:
@@ -565,6 +576,8 @@ configs:
       def arm(target, soc, blind=False):
           if not 20 <= target <= 100:
               return False, "Target non valido"
+          if not (0.0 <= soc <= 100.0):
+              return False, "SoC non valido"
           if soc >= target:
               with lock:
                   _ses_locked("done")
@@ -824,8 +837,8 @@ configs:
                           last_refresh = S["armed_at"]
                           sent = 0
                           miss = 0
-                      if S["pstate"] == "charging" and S["w"] is not None:
-                          S["e_wh"] += S["w"] * dt / 3600.0
+                      if S["pstate"] == "charging" and S["w_est"] is not None:
+                          S["e_wh"] += S["w_est"] * dt / 3600.0
                       fresh = S["soc_ts"] > S["armed_at"] and now - S["soc_ts"] < STALE_SEC
                       sync = fresh and S["soc0"] is not None and (S["blind"] or S["soc"] > S["soc0"] + 0.05)
                       if sync and S["soc_ts"] > S["cal_ts"]:
@@ -968,7 +981,7 @@ configs:
               if d != last and (last is not None or d != day):
                   out.append(time.strftime("%H:%M:%S ", time.localtime(t)) + "----" + " ---- " + d + " ----")
               last = d
-              out.append(time.strftime("%H:%M:%S ", time.localtime(t)) + tag.ljust(4) + " " + mask(m)[:300])
+              out.append(time.strftime("%H:%M:%S ", time.localtime(t)) + tag.ljust(4) + " " + mask(m[:4096])[:300])
           LC["v"] = out
           LC["t"] = time.time()
           return out
@@ -976,6 +989,7 @@ configs:
       def status():
           with lock:
               d = dict(S)
+              d.pop("prefix", None)
               d["est"] = estimate()
               d["eta"] = eta_sec()
               d["age"] = int(time.time() - S["soc_ts"]) if S["soc_ts"] else None
@@ -1097,28 +1111,28 @@ configs:
       function mark(){var v=+E('t').value;var o=LS&&LS.once;var m=o?100:v;
       E('tgt').style.left=m>=100?'calc(100% - 3px)':Math.max(0,m)+'%';
       E('tn').textContent=o?('🔓 100% solo questa volta, poi torna a '+LS.base+'%'):(v>=100?'🔓 100% = nessun limite: la macchina termina da sola':'Si ferma a '+v+'%')}
-      function pushT(){clearTimeout(tt);tt=setTimeout(function(){fetch('/api/target',{method:'POST',body:JSON.stringify({target:+E('t').value})}).then(function(){editing=0})},400)}
+      function pushT(){clearTimeout(tt);tt=setTimeout(function(){fetch('/api/target',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target:+E('t').value})}).then(function(){editing=0})},400)}
       function adj(d){var v=(+E('t').value||80)+d;E('t').value=Math.max(20,Math.min(100,v));editing=1;mark();pushT()}
       function act(a){var all=document.querySelectorAll('.row button');for(var i=0;i<all.length;i++)all[i].disabled=true;
       E('msg').textContent=(a=='start'&&+E('t').value<100&&!(LS&&LS.once)&&!(LS&&LS.soc_man))?'⏳ Attendo il SoC (max 45 s)...':'...';
-      fetch('/api/'+a,{method:'POST',body:JSON.stringify({target:+E('t').value})})
+      fetch('/api/'+a,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target:+E('t').value})})
       .then(function(r){return r.json()}).then(function(j){E('msg').textContent=j.msg;editing=0})
       .catch(function(){E('msg').textContent='Errore di rete'})
       .then(function(){for(var i=0;i<all.length;i++)all[i].disabled=false;load();loadLogs()})}
       function msToggle(){var p=E('msp');p.style.display=p.style.display=='block'?'none':'block'}
       function msSet(){var v=parseFloat(E('msv').value);if(!(v>=1&&v<=100)){E('msg').textContent='Inserisci una % tra 1 e 100';return}
       E('msg').textContent='...';
-      fetch('/api/soc',{method:'POST',body:JSON.stringify({soc:v})})
+      fetch('/api/soc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({soc:v})})
       .then(function(r){return r.json()}).then(function(j){E('msg').textContent=j.msg;if(j.ok)E('msp').style.display='none'})
       .catch(function(){E('msg').textContent='Errore di rete'})
       .then(function(){load();loadLogs()})}
       function msReset(){E('msg').textContent='...';
-      fetch('/api/socreset',{method:'POST',body:'{}'})
+      fetch('/api/socreset',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
       .then(function(r){return r.json()}).then(function(j){E('msg').textContent=j.msg;E('msp').style.display='none';E('msv').value=''})
       .catch(function(){E('msg').textContent='Errore di rete'})
       .then(function(){load();loadLogs()})}
       function once(){var on=!(LS&&LS.once);E('msg').textContent='...';
-      fetch('/api/once',{method:'POST',body:JSON.stringify({on:on})})
+      fetch('/api/once',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({on:on})})
       .then(function(r){return r.json()}).then(function(j){E('msg').textContent=j.msg;editing=0})
       .catch(function(){E('msg').textContent='Errore di rete'})
       .then(function(){load();loadLogs()})}
@@ -1204,6 +1218,15 @@ configs:
               else:
                   self._send(200, PAGE, "text/html; charset=utf-8")
           def do_POST(self):
+              ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+              if ctype != "application/json":
+                  self._send(415, json.dumps({"ok": False, "msg": "Content-Type non valido"}))
+                  return
+              origin = (self.headers.get("Origin") or "").strip().lower()
+              host = (self.headers.get("Host") or "").strip().lower()
+              if origin and origin.split("://", 1)[-1].rstrip("/") != host:
+                  self._send(403, json.dumps({"ok": False, "msg": "Origine non consentita"}))
+                  return
               n = int(self.headers.get("Content-Length") or 0)
               try:
                   data = json.loads(self.rfile.read(n) or b"{}")
